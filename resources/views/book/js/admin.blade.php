@@ -1317,6 +1317,9 @@
                     $('#sendTo').show();
                 }
             }
+            if (status == 7) {
+                $('#sendTo').show();
+            }
             if (status == 4) {
                 if (!permission.includes('3,3.5,4,5')) {
                     document.getElementById('send-signature').disabled = false;

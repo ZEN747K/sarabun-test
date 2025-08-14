@@ -560,6 +560,9 @@
                 }
             });
         }
+         if (status == 7) {
+            $('#sendTo').show();
+        }
         document.getElementById('add-stamp').disabled = true;
         // if (permission_id != '1') {
         if (type == 1) {
@@ -932,6 +935,64 @@
                 $.ajax({
                     type: "post",
                     url: "/book/send_to_admin",
+                    data: {
+                        id: id,
+                        position_id: result.value
+                    },
+                    dataType: "json",
+                    headers: {
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    },
+                    success: function(response) {
+                        if (response.status) {
+                            if (response.status) {
+                                Swal.fire("", "แทงเรื่องเรียบร้อยแล้ว", "success");
+                                setTimeout(() => {
+                                    location.reload();
+                                }, 1500);
+                            } else {
+                                Swal.fire("", "แทงเรื่องไม่สำเร็จ", "error");
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    });
+    $('#sendTo').click(function(e) {
+        e.preventDefault();
+        Swal.fire({
+            title: 'เลือกหน่วยงานที่ต้องการแทงเรื่อง',
+            html: `
+                <select id="select_position_id" name="states[]" multiple="multiple" class="swal2-input" style="width: 80%;">
+                    @foreach($position as $key => $rec)
+                    <option value="{{$key}}">{{$rec}}</option>
+                    @endforeach
+                </select>
+            `,
+            didOpen: () => {
+                $('#select_position_id').select2({
+                    dropdownParent: $('.swal2-container')
+                });
+            },
+            allowOutsideClick: false,
+            focusConfirm: true,
+            confirmButtonText: 'ตกลง',
+            showCancelButton: true,
+            cancelButtonText: `ยกเลิก`,
+            preConfirm: () => {
+                const selectedValue = $('#select_position_id').val();
+                if (!selectedValue) {
+                    Swal.showValidationMessage('ท่านยังไม่ได้เลือกหน่วยงาน');
+                }
+                return selectedValue;
+            }
+        }).then((result) => {
+            if (result.isConfirmed) {
+                var id = $('#id').val();
+                $.ajax({
+                    type: "post",
+                    url: "/book/send_to_adminParent",
                     data: {
                         id: id,
                         position_id: result.value

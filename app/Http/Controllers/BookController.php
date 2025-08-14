@@ -183,15 +183,17 @@ class BookController extends Controller
         $data['signature'] = $this->signature;
         Session::forget('keyword');
         $book = new Book;
-        if ($this->permission_id == '1' || $this->permission_id == '2') {
-            $book = $book->select('books.*')->whereIn('status', $this->permission)->orderBy('created_at', 'desc')->limit(5)->get();
+        $isCentral = strpos($this->position_name, 'กองกลาง') === 0;
+        $statusFilter = $isCentral ? [7] : $this->permission;
+        if (($this->permission_id == '1' || $this->permission_id == '2') && !$isCentral) {
+            $book = $book->select('books.*')->whereIn('status', $statusFilter)->orderBy('created_at', 'desc')->limit(5)->get();
         } else {
             if ($this->position_id != null) {
                 $book = $book->where('log_status_books.position_id', $this->position_id);
             }
             $book = $book->select('books.*', 'log_status_books.status', 'log_status_books.file', 'log_status_books.position_id')
                 ->leftJoin('log_status_books', 'books.id', '=', 'log_status_books.book_id')
-                ->whereIn('log_status_books.status', $this->permission)
+                ->whereIn('log_status_books.status', $statusFilter)
                 ->orderBy('created_at', 'desc')
                 ->limit(5)
                 ->get();
@@ -202,15 +204,15 @@ class BookController extends Controller
             $rec->inputBookregistNumber = numberToThaiDigits($rec->inputBookregistNumber);
         }
         $book_count = new Book;
-        if ($this->permission_id == '1' || $this->permission_id == '2') {
-            $book_count = $book_count->select('books.*')->whereIn('status', $this->permission)->orderBy('created_at', 'desc')->count();
+        if (($this->permission_id == '1' || $this->permission_id == '2') && !$isCentral) {
+            $book_count = $book_count->select('books.*')->whereIn('status', $statusFilter)->orderBy('created_at', 'desc')->count();
         } else {
             if ($this->position_id != null) {
                 $book_count = $book_count->where('log_status_books.position_id', $this->position_id);
             }
             $book_count = $book_count->select('books.*', 'log_status_books.status', 'log_status_books.file', 'log_status_books.position_id')
                 ->leftJoin('log_status_books', 'books.id', '=', 'log_status_books.book_id')
-                ->whereIn('log_status_books.status', $this->permission)
+                ->whereIn('log_status_books.status', $statusFilter)
                 ->orderBy('created_at', 'desc')
                 ->count();
         }
@@ -220,7 +222,14 @@ class BookController extends Controller
         $item = Position::where('parent_id')->get();
         $data['itemParent'] = [];
         if (auth()->user()->position_id) {
-            $item_parent_id = Position::where('parent_id', auth()->user()->position_id)->get();
+            if (strpos($this->position_name, 'กองกลาง') === 0) {
+                $base = trim(mb_substr($this->position_name, mb_strlen('กองกลาง ')));
+                $item_parent_id = Position::where('position_name', 'like', "%$base%")
+                    ->where('position_name', 'not like', 'กองกลาง%')
+                    ->get();
+            } else {
+                $item_parent_id = Position::where('parent_id', auth()->user()->position_id)->get();
+            }
             foreach ($item_parent_id as $rs) {
                 $data['itemParent'][$rs->id] = $rs->position_name;
             }
@@ -244,19 +253,21 @@ class BookController extends Controller
             $pages = 0;
         }
         $search = session('keyword');
+        $isCentral = strpos($this->position_name, 'กองกลาง') === 0;
+        $statusFilter = $isCentral ? [7] : $this->permission;
         if (!empty($search)) {
             $query = Book::whereRaw('(inputSubject like "%' . $search . '%"')
                 ->orWhereRaw('inputBookto like "%' . $search . '%"')
                 ->orWhereRaw('inputBookref like "%' . $search . '%"')
                 ->orWhereRaw('inputContent like "%' . $search . '%"')
                 ->orWhereRaw('inputNote like "%' . $search . '%")');
-            if ($this->permission_id == '1' || $this->permission_id == '2') {
-                $book = $query->select('books.*')->whereIn('status', $this->permission)->orderBy('created_at', 'desc')->limit(5)->offset($pages)->get();
+             if (($this->permission_id == '1' || $this->permission_id == '2') && !$isCentral) {
+                $book = $query->select('books.*')->whereIn('status', $statusFilter)->orderBy('created_at', 'desc')->limit(5)->offset($pages)->get();
             } else {
                 $query = $query->where('log_status_books.position_id', $this->position_id);
                 $book = $query->select('books.*', 'log_status_books.status', 'log_status_books.file')
                     ->leftJoin('log_status_books', 'books.id', '=', 'log_status_books.book_id')
-                    ->whereIn('log_status_books.status', $this->permission)
+                    ->whereIn('log_status_books.status', $statusFilter)
                     ->orderBy('created_at', 'desc')
                     ->limit(5)
                     ->offset($pages)
@@ -264,9 +275,9 @@ class BookController extends Controller
             }
         } else {
             $query = new Book;
-            if ($this->permission_id == '1' || $this->permission_id == '2') {
+            if (($this->permission_id == '1' || $this->permission_id == '2') && !$isCentral) {
                 $book = $query->select('books.*')
-                    ->whereIn('status', $this->permission)
+                    ->whereIn('status', $statusFilter)
                     ->orderBy('created_at', 'desc')
                     ->limit(5)
                     ->offset($pages)
@@ -275,7 +286,7 @@ class BookController extends Controller
                 $query = $query->where('log_status_books.position_id', $this->position_id);
                 $book = $query->select('books.*', 'log_status_books.status', 'log_status_books.file')
                     ->leftJoin('log_status_books', 'books.id', '=', 'log_status_books.book_id')
-                    ->whereIn('log_status_books.status', $this->permission)
+                     ->whereIn('log_status_books.status', $statusFilter)
                     ->orderBy('created_at', 'desc')
                     ->limit(5)
                     ->offset($pages)
@@ -304,6 +315,8 @@ class BookController extends Controller
         ];
         $pages = $request->input('pages');
         $search = $request->input('search');
+        $isCentral = strpos($this->position_name, 'กองกลาง') === 0;
+        $statusFilter = $isCentral ? [7] : $this->permission;
         if ($pages != 1) {
             $pages = 5 * ($pages - 1);
         } else {
@@ -316,7 +329,7 @@ class BookController extends Controller
                 ->orWhereRaw('inputBookref like "%' . $search . '%"')
                 ->orWhereRaw('inputContent like "%' . $search . '%"')
                 ->orWhereRaw('inputNote like "%' . $search . '%")');
-            if ($this->permission_id == '1' || $this->permission_id == '2') {
+            if (($this->permission_id == '1' || $this->permission_id == '2') && !$isCentral) {
             } else {
                 $query = $query->where('log_status_books.position_id', $this->position_id);
             }
@@ -327,9 +340,9 @@ class BookController extends Controller
                 $query = $query->where('log_status_books.position_id', $this->position_id);
             }
         }
-        if ($this->permission_id == '1' || $this->permission_id == '2') {
+        if (($this->permission_id == '1' || $this->permission_id == '2') && !$isCentral) {
             $book = $query->select('books.*')
-                ->whereIn('status', $this->permission)
+                 ->whereIn('status', $statusFilter)
                 ->orderBy('created_at', 'desc')
                 ->limit(5)
                 ->offset($pages)
@@ -337,7 +350,7 @@ class BookController extends Controller
         } else {
             $book = $query->select('books.*', 'log_status_books.status', 'log_status_books.file')
                 ->leftJoin('log_status_books', 'books.id', '=', 'log_status_books.book_id')
-                ->whereIn('log_status_books.status', $this->permission)
+                ->whereIn('log_status_books.status', $statusFilter)
                 ->orderBy('created_at', 'desc')
                 ->limit(5)
                 ->offset($pages)
@@ -350,21 +363,21 @@ class BookController extends Controller
                 ->orWhereRaw('inputBookref like "%' . $search . '%"')
                 ->orWhereRaw('inputContent like "%' . $search . '%"')
                 ->orWhereRaw('inputNote like "%' . $search . '%")');
-            if ($this->permission_id == '1' || $this->permission_id == '2') {
+            if (($this->permission_id == '1' || $this->permission_id == '2') && !$isCentral) {
             } else {
                 $query = $query->where('log_status_books.position_id', $this->position_id);
             }
         } else {
             $query = new Book;
-            if ($this->permission_id == '1' || $this->permission_id == '2') {
+            if (($this->permission_id == '1' || $this->permission_id == '2') && !$isCentral) {
             } else {
                 $query = $query->where('log_status_books.position_id', $this->position_id);
             }
         }
-        if ($this->permission_id == '1' || $this->permission_id == '2') {
-            $book_count = $query->whereIn('status', $this->permission)->count();
+        if (($this->permission_id == '1' || $this->permission_id == '2') && !$isCentral) {
+            $book_count = $query->whereIn('status', $statusFilter)->count();
         } else {
-            $book_count = $query->whereIn('log_status_books.status', $this->permission)
+            $book_count = $query->whereIn('log_status_books.status', $statusFilter)
                 ->leftJoin('log_status_books', 'books.id', '=', 'log_status_books.book_id')
                 ->count();
         }
@@ -516,8 +529,15 @@ class BookController extends Controller
         $query = new Book;
         $book = $query->where('id', $id)->first();
         if (!empty($book)) {
+            $positions = Position::whereIn('id', $position_id)->pluck('position_name');
+            foreach ($positions as $name) {
+                if (strpos($name, 'กองกลาง') !== 0) {
+                    $data['message'] = 'ต้องส่งเข้ากองกลางของแต่ละกองเท่านั้น';
+                    return response()->json($data);
+                }
+            }
             $update = Book::find($id);
-            $update->status = 3;
+            $update->status = 7;
             $update->updated_by = $this->users->id;
             $update->updated_at = date('Y-m-d H:i:s');
             foreach ($position_id as $value) {
@@ -531,7 +551,7 @@ class BookController extends Controller
                     File::copy($filePath, $destinationDirectory);
                 }
                 $insert->book_id = $id;
-                $insert->status = 3;
+                $insert->status = 7;
                 $insert->datetime = date('Y-m-d H:i:s');
                 $insert->file = $value . '/' . $book->file;
                 $insert->position_id = $value;
@@ -565,12 +585,20 @@ class BookController extends Controller
         $query = new Book;
         $book = $query->where('id', $id)->first();
         if (!empty($book)) {
+            $base = trim(mb_substr($this->position_name, mb_strlen('กองกลาง ')));
+            foreach ($position_id as $value) {
+                $destName = Position::where('id', $value)->value('position_name');
+                if (strpos($destName, 'กองกลาง') === 0 || mb_strpos($destName, $base) === false) {
+                    $data['message'] = 'ต้องส่งเข้ากองของตัวเองเท่านั้น';
+                    return response()->json($data);
+                }
+            }
             $update = Book::find($id);
             $update->status = 4;
             $update->updated_by = $this->users->id;
             $update->updated_at = date('Y-m-d H:i:s');
             foreach ($position_id as $value) {
-                $logs_file = Log_status_book::where('status', 3.5)->where('position_id', auth()->user()->position_id)->where('book_id', $book->id)->first();
+                $logs_file = Log_status_book::where('status', 7)->where('position_id', auth()->user()->position_id)->where('book_id', $book->id)->first();
                 $filePath = storage_path('app/public/' . $logs_file->file);
                 $insert = new Log_status_book();
                 $file = str_replace(auth()->user()->position_id . '/' . 'uploads/', '', $logs_file->file);
@@ -599,9 +627,11 @@ class BookController extends Controller
                     ]);
                 }
             }
-            if (auth()->user()->position_id == 1) {
-                $log = Log_status_book::where('status', 3.5)->where('position_id', auth()->user()->position_id)->where('book_id', $book->id)->first();
-                $log->status = 4;
+            $log = Log_status_book::where('status', 7)
+                ->where('position_id', auth()->user()->position_id)
+                ->where('book_id', $book->id)
+                ->first();
+            if ($log) {
                 $log->save();
             }
             if ($update->save()) {
@@ -822,7 +852,7 @@ class BookController extends Controller
                 $update = Log_status_book::where('position_id', $position_id)
                     ->where('book_id', $id)
                     ->first();
-                $getForward = Permission::where('can_status', 'like', "3,3.5%")
+                $getForward = Permission::where('can_status', 'like', "7%")
                     ->leftJoin('users_permissions', 'users_permissions.permission_id', '=', 'permissions.id')
                     ->where('permissions.position_id', $position_id)
                     ->first();
